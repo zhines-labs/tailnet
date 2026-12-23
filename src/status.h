@@ -11,6 +11,7 @@ struct Status {
     QString backendState;
     QString authUrl;
     QString address;
+    bool usesInterface = true; // false in Tailscale's userspace mode
     QString hostName;
     QString network;
     QVariantList devices; // maps: name, address, os, online, routes

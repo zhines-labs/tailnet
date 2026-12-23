@@ -80,13 +80,13 @@ private slots:
     }
     void showsExistingTailscaleBeforePermission()
     {
-        write("status.json", json("{'BackendState':'Running','Self':{'TailscaleIPs':['100.64.0.9']}}"));
+        write("status.json", json("{'BackendState':'Running','Self':{'TailscaleIPs':['127.0.0.1']}}"));
         write("prefs.json", json("{'RouteAll':false,'OperatorUser':'somebody-else'}"));
         Backend b(FAKE_DIR);
         QTRY_COMPARE(b.state(), Backend::Connected);
         QVERIFY(!b.allowed());
         QVERIFY(!b.acceptRoutes()); // its own setting, not the app's default
-        QCOMPARE(b.address(), QString("100.64.0.9"));
+        QCOMPARE(b.address(), QString("127.0.0.1"));
     }
     void renewedLoginKeepsDnsSetting()
     {
@@ -96,6 +96,23 @@ private slots:
         QTRY_COMPARE(b.state(), Backend::NeedsLogin);
         b.connectVpn();
         QTRY_VERIFY(calls().contains("--accept-dns=false"));
+    }
+    void noticesMissingAddress()
+    {
+        const auto status = json("{'BackendState':'Running','Self':{'TailscaleIPs':['100.64.0.9']}}");
+        write("status.json", status);
+        Backend b(FAKE_DIR);
+        QTRY_COMPARE(b.state(), Backend::Connected); // tolerated for a moment
+        QTRY_COMPARE_WITH_TIMEOUT(b.state(), Backend::Broken, 8000);
+        write("status.json", QByteArray(status).replace("100.64.0.9", "127.0.0.1"));
+        QTRY_COMPARE(b.state(), Backend::Connected);
+    }
+    void userspaceModeNeedsNoAddress()
+    {
+        write("status.json", json("{'BackendState':'Running','TUN':false,'Self':{'TailscaleIPs':['100.64.0.9']}}"));
+        Backend b(FAKE_DIR);
+        QTest::qWait(6500);
+        QCOMPARE(b.state(), Backend::Connected);
     }
     void reconnectsWithoutTouchingSettings()
     {

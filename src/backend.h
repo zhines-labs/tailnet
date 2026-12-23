@@ -3,6 +3,7 @@
 
 #include "status.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -24,7 +25,9 @@ class Backend : public QObject
     Q_PROPERTY(bool acceptRoutes READ acceptRoutes WRITE setAcceptRoutes NOTIFY changed)
 
 public:
-    enum State { Checking, Locked, NeedsLogin, NeedsApproval, Stopped, Starting, Connected };
+    // Broken: Tailscale reports a connection, but its address is missing from the phone's
+    // network interface, so no app can use it. Only a service restart brings it back.
+    enum State { Checking, Locked, NeedsLogin, NeedsApproval, Stopped, Starting, Connected, Broken };
     Q_ENUM(State)
 
     // appDir holds bin/ and helper/. A Tailscale that is already installed on the phone is
@@ -46,6 +49,7 @@ public:
     void setAcceptRoutes(bool accept);
 
     Q_INVOKABLE void refresh();
+    // Starts Tailscale if needed (restarts it when Broken) and gains control over it.
     Q_INVOKABLE void unlock(const QString &passcode);
     Q_INVOKABLE void connectVpn();
     Q_INVOKABLE void disconnectVpn();
@@ -61,6 +65,7 @@ private:
     void run(const QString &program, const QStringList &args, const QByteArray &input, Done done);
     void readPrefs();
     void runTailscale(const QStringList &args);
+    void checkAddress();
     void applyStatus(const Status &status, bool reachable);
 
     QString m_appDir;
@@ -71,6 +76,8 @@ private:
     QTimer m_loginTimeout;
     QPointer<QProcess> m_statusProcess;
     QPointer<QProcess> m_action;
+    QElapsedTimer m_addressMissing;
+    bool m_broken = false;
     bool m_checked = false;
     bool m_prefsStale = true;
     bool m_allowed = false;

@@ -41,6 +41,22 @@ int main(int argc, char **argv)
         waitFor("connected", is(Backend::Connected), b);
     };
 
+    const auto ping = [&] {
+        waitFor("home device reachable", [&] {
+            for (const auto &d : b.devices())
+                if (d.toMap()["name"] == "homepc")
+                    return QProcess::execute("ping", {"-c", "2", "-W", "3", d.toMap()["address"].toString()}) == 0;
+            return false;
+        }, b);
+    };
+    const auto loseAddressAndRepair = [&] {
+        QProcess::execute("sh", {"-c", "echo 1234 | sudo -S -p '' ip -4 addr flush dev tailscale0"});
+        waitFor("lost address noticed", is(Backend::Broken), b);
+        b.unlock("1234");
+        waitFor("repaired", is(Backend::Connected), b);
+        ping();
+    };
+
     if (argc > 2) { // a Tailscale that was installed and logged in before the app
         waitFor("existing connection shown", is(Backend::Connected), b);
         waitFor("no control without passcode", [&] { return !b.allowed() && !b.acceptRoutes(); }, b);
@@ -55,6 +71,7 @@ int main(int argc, char **argv)
         waitFor("still allowed", [&] { return b.allowed(); }, b);
         b.setAcceptRoutes(true);
         waitFor("routes switched on", [&] { return !b.working() && b.acceptRoutes(); }, b);
+        loseAddressAndRepair();
         puts("PASS");
         return 0;
     }
@@ -66,9 +83,8 @@ int main(int argc, char **argv)
     waitFor("service started", is(Backend::NeedsLogin), b);
     logIn();
     waitFor("home device listed", [&] { return b.devices().size() == 1; }, b);
-    if (QProcess::execute("ping", {"-c", "2", "-W", "5", b.devices()[0].toMap()["address"].toString()}) != 0)
-        return puts("FAIL ping through the tunnel"), 1;
-    puts("ok   ping through the tunnel");
+    ping();
+    loseAddressAndRepair();
     b.disconnectVpn();
     waitFor("disconnected", is(Backend::Stopped), b);
     b.connectVpn();

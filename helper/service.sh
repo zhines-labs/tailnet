@@ -2,11 +2,11 @@
 # Runs as root (through sudo). Makes sure Tailscale runs, then lets USER control it.
 # An existing tailscaled.service is used as it is. Otherwise the bundled tailscaled starts
 # as a transient systemd service, which leaves the read-only system image untouched.
-# Usage: service.sh BIN_DIR STATE_DIR USER
+# Usage: service.sh BIN_DIR STATE_DIR USER [restart]
 # Exit codes: 10 = kernel has no TUN support, 11 = service did not start,
 #             12 = could not hand control to USER
 set -u
-bin=$1 state=$2 user=$3
+bin=$1 state=$2 user=$3 action=${4:-start}
 unit=tailnet.service
 socket=/run/tailnet/tailscaled.sock
 system_unit=tailscaled.service
@@ -24,8 +24,8 @@ wait_ready() {
 
 if systemctl cat "$system_unit" >/dev/null 2>&1; then
     socket=/run/tailscale/tailscaled.sock
-    systemctl start "$system_unit" && wait_ready || exit 11
-elif ! { systemctl is-active --quiet "$unit" && ready; }; then
+    systemctl "$action" "$system_unit" && wait_ready || exit 11
+elif [ "$action" = restart ] || ! { systemctl is-active --quiet "$unit" && ready; }; then
     if [ ! -c /dev/net/tun ]; then
         modprobe tun 2>/dev/null
         grep -qw tun /proc/misc || exit 10

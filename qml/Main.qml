@@ -12,7 +12,7 @@ MainView {
     height: units.gu(80)
     anchorToKeyboard: true
 
-    readonly property bool needsPasscode: backend.state === Backend.Locked
+    readonly property bool needsPasscode: backend.state === Backend.Locked || backend.state === Backend.Broken
                                           || (backend.state !== Backend.Checking && !backend.allowed)
     readonly property bool connected: backend.state === Backend.Connected
     readonly property bool loggedIn: connected || backend.state === Backend.Stopped
@@ -85,6 +85,7 @@ MainView {
                         case Backend.Stopped: return i18n.tr("Disconnected")
                         case Backend.Starting: return i18n.tr("Connecting…")
                         case Backend.Connected: return i18n.tr("Connected")
+                        case Backend.Broken: return i18n.tr("Connection needs repair")
                         }
                         return ""
                     }
@@ -100,6 +101,7 @@ MainView {
                         case Backend.Locked: return i18n.tr("Enter your phone passcode to turn it on.")
                         case Backend.NeedsLogin: return i18n.tr("Your browser opens so you can log in. Come back here afterwards.")
                         case Backend.NeedsApproval: return i18n.tr("An admin must approve this phone in the Tailscale admin console.")
+                        case Backend.Broken: return i18n.tr("This phone lost its Tailscale address, so apps can't reach your devices. Enter your phone passcode to restart Tailscale. You stay logged in.")
                         case Backend.Connected: return backend.address + "\n" + backend.network
                         }
                         return ""
@@ -110,7 +112,7 @@ MainView {
                     anchors { left: parent.left; right: parent.right; margins: units.gu(3) }
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    visible: root.needsPasscode && backend.state !== Backend.Locked
+                    visible: root.needsPasscode && backend.state !== Backend.Locked && backend.state !== Backend.Broken
                     text: i18n.tr("Enter your phone passcode once to control Tailscale from this app.")
                 }
 
@@ -136,6 +138,7 @@ MainView {
                     color: root.connected && !root.needsPasscode ? theme.palette.normal.base : theme.palette.normal.positive
                     text: {
                         if (backend.state === Backend.Locked) return i18n.tr("Turn on")
+                        if (backend.state === Backend.Broken) return i18n.tr("Repair")
                         if (root.needsPasscode) return i18n.tr("Allow")
                         switch (backend.state) {
                         case Backend.NeedsLogin: return i18n.tr("Log in")

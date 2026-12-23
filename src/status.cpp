@@ -46,6 +46,7 @@ Status parseStatus(const QByteArray &json)
     status.authUrl = root.value("AuthURL").toString();
     const QJsonObject self = root.value("Self").toObject();
     status.address = firstAddress(self);
+    status.usesInterface = root.value("TUN").toBool(true);
     status.hostName = self.value("HostName").toString();
     status.network = root.value("CurrentTailnet").toObject().value("Name").toString();
 

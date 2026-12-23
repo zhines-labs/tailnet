@@ -2,8 +2,10 @@
 #include "backend.h"
 
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkInterface>
 #include <QSettings>
 #include <QStandardPaths>
 #include <pwd.h>
@@ -76,7 +78,7 @@ Backend::State Backend::state() const
     if (!m_status.valid)
         return Locked;
     if (m_status.backendState == "Running")
-        return Connected;
+        return m_broken ? Broken : Connected;
     if (m_status.backendState == "Stopped")
         return Stopped;
     if (m_status.backendState == "NeedsLogin")
@@ -118,10 +120,26 @@ void Backend::refresh()
     process->start(m_appDir + "/bin/tailscale", {socketArg(), "status", "--json"});
 }
 
+void Backend::checkAddress()
+{
+    const bool missing = m_status.backendState == "Running" && m_status.usesInterface
+        && !m_status.address.isEmpty()
+        && !QNetworkInterface::allAddresses().contains(QHostAddress(m_status.address));
+    if (!missing) {
+        m_addressMissing.invalidate();
+        m_broken = false;
+    } else if (!m_addressMissing.isValid()) {
+        m_addressMissing.start(); // it may still be on its way right after connecting
+    } else if (m_addressMissing.elapsed() > 3000) {
+        m_broken = true;
+    }
+}
+
 void Backend::applyStatus(const Status &status, bool reachable)
 {
     const QVariantList oldDevices = m_status.devices;
     m_status = reachable ? status : Status();
+    checkAddress();
     if (m_status.devices != oldDevices)
         emit devicesChanged();
     if (m_status.valid && m_prefsStale)
@@ -217,10 +235,12 @@ void Backend::unlock(const QString &passcode)
 {
     const QString stateDir =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/daemon";
+    QStringList helper{m_appDir + "/helper/service.sh", m_appDir + "/bin", stateDir, m_user};
+    if (state() == Broken)
+        helper << "restart";
     // -k makes sudo ignore cached credentials, so it always consumes the passcode from stdin.
     run("sudo",
-        {"-k", "-S", "-p", "", "--", "/bin/sh", m_appDir + "/helper/service.sh", m_appDir + "/bin",
-         stateDir, m_user},
+        QStringList{"-k", "-S", "-p", "", "--", "/bin/sh"} + helper,
         passcode.toUtf8() + '\n', [this](int code, const QString &text) {
             if (code == 0)
                 m_allowed = true;

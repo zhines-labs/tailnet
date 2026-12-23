@@ -1,16 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
-project(tailnet VERSION 0.2.0 LANGUAGES CXX)
+project(tailnet VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 option(BUILD_TESTS "Build the tests" OFF)
 
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick)
+find_package(Qt5 REQUIRED COMPONENTS Core Gui Network Qml Quick)
 
 add_library(backend STATIC src/status.cpp src/backend.cpp)
 target_include_directories(backend PUBLIC src)
-target_link_libraries(backend PUBLIC Qt5::Core)
+target_link_libraries(backend PUBLIC Qt5::Core PRIVATE Qt5::Network)
 target_compile_options(backend PRIVATE -Wall -Wextra)
 
 add_executable(tailnet src/main.cpp)
