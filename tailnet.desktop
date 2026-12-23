@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tailnet
+Comment=Unofficial Tailscale VPN client
+Exec=tailnet
+Icon=assets/logo.svg
+Terminal=false
+X-Lomiri-Touch=true
+X-Lomiri-Splash-Color=#1f2430

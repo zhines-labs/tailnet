@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stand-in for the real client. $FAKE_DIR holds status.json and records calls.
+shift # --socket
+echo "$*" >> "$FAKE_DIR/calls"
+case "$1" in
+status) [ -f "$FAKE_DIR/status.json" ] && cat "$FAKE_DIR/status.json" || exit 1 ;;
+debug) # prefs
+    if [ -f "$FAKE_DIR/prefs.json" ]; then cat "$FAKE_DIR/prefs.json"
+    else echo "{\"RouteAll\":true,\"OperatorUser\":\"$(getent passwd "$(id -u)" | cut -d: -f1)\"}"; fi ;;
+up) [ -f "$FAKE_DIR/hang" ] && exec sleep 30; [ ! -f "$FAKE_DIR/deny" ] || { echo "Access denied: login access denied" >&2; exit 1; } ;;
+esac

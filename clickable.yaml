@@ -1,0 +1,5 @@
+clickable_minimum_required: 8.10.0
+framework: ubuntu-touch-24.04-1.x
+builder: cmake
+restrict_arch: arm64
+prebuild: ${ROOT}/scripts/fetch-tailscale.sh

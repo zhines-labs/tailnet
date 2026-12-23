@@ -1,0 +1,15 @@
+{
+    "name": "tailnet.ubapps",
+    "title": "Tailnet",
+    "description": "Unofficial Tailscale VPN client",
+    "version": "@PROJECT_VERSION@",
+    "architecture": "@CLICK_ARCH@",
+    "framework": "@CLICK_FRAMEWORK@",
+    "maintainer": "zhines-labs <361947370+zhines-labs@users.noreply.github.com>",
+    "hooks": {
+        "tailnet": {
+            "apparmor": "tailnet.apparmor",
+            "desktop": "tailnet.desktop"
+        }
+    }
+}

@@ -1,0 +1,83 @@
+// Drives the real backend against real sudo, systemd, tailscaled and a Headscale server.
+// Run through tests/e2e.sh.
+#include "backend.h"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QProcess>
+#include <QThread>
+#include <cstdio>
+#include <cstdlib>
+
+static void waitFor(const char *what, const std::function<bool()> &condition, Backend &b)
+{
+    QElapsedTimer t;
+    t.start();
+    while (!condition()) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        QThread::msleep(20);
+        if (t.elapsed() > 25000) {
+            printf("FAIL %s (state %d, error: %s)\n", what, b.state(), qPrintable(b.error()));
+            exit(1);
+        }
+    }
+    printf("ok   %s\n", what);
+    fflush(stdout);
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    app.setApplicationName("tailnet.ubapps");
+    Backend b(argv[1]);
+    QString url;
+    QObject::connect(&b, &Backend::loginUrlReady, [&](const QString &u) { url = u; });
+    const auto is = [&](Backend::State s) { return [&b, s] { return b.state() == s && !b.working(); }; };
+    const auto logIn = [&] {
+        url.clear();
+        b.connectVpn();
+        waitFor("login page offered", [&] { return !url.isEmpty(); }, b);
+        // The test's stand-in for logging in with the browser.
+        QProcess::execute("/e2e/approve.sh", {url});
+        waitFor("connected", is(Backend::Connected), b);
+    };
+
+    if (argc > 2) { // a Tailscale that was installed and logged in before the app
+        waitFor("existing connection shown", is(Backend::Connected), b);
+        waitFor("no control without passcode", [&] { return !b.allowed() && !b.acceptRoutes(); }, b);
+        b.disconnectVpn();
+        waitFor("disconnect refused", [&] { return !b.working() && b.state() == Backend::Connected; }, b);
+        b.unlock("1234");
+        waitFor("control allowed", [&] { return b.allowed() && !b.working(); }, b);
+        b.disconnectVpn();
+        waitFor("disconnected", is(Backend::Stopped), b);
+        b.connectVpn();
+        waitFor("reconnected", is(Backend::Connected), b);
+        waitFor("still allowed", [&] { return b.allowed(); }, b);
+        b.setAcceptRoutes(true);
+        waitFor("routes switched on", [&] { return !b.working() && b.acceptRoutes(); }, b);
+        puts("PASS");
+        return 0;
+    }
+
+    waitFor("locked at first", is(Backend::Locked), b);
+    b.unlock("0000");
+    waitFor("wrong passcode reported", [&] { return b.error().contains("Wrong passcode"); }, b);
+    b.unlock("1234");
+    waitFor("service started", is(Backend::NeedsLogin), b);
+    logIn();
+    waitFor("home device listed", [&] { return b.devices().size() == 1; }, b);
+    if (QProcess::execute("ping", {"-c", "2", "-W", "5", b.devices()[0].toMap()["address"].toString()}) != 0)
+        return puts("FAIL ping through the tunnel"), 1;
+    puts("ok   ping through the tunnel");
+    b.disconnectVpn();
+    waitFor("disconnected", is(Backend::Stopped), b);
+    b.connectVpn();
+    waitFor("reconnected without passcode", is(Backend::Connected), b);
+    b.logOut();
+    waitFor("logged out", [&] { return b.state() == Backend::NeedsLogin && !b.allowed(); }, b);
+    b.unlock("1234");
+    waitFor("control allowed again", [&] { return b.allowed() && !b.working(); }, b);
+    logIn();
+    puts("PASS");
+    return 0;
+}
