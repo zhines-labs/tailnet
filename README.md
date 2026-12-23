@@ -7,6 +7,7 @@ Unofficial Tailscale client for Ubuntu Touch 24.04 (arm64). It bundles Tailscale
 - Otherwise `helper/service.sh` runs as root (via `sudo` and the phone passcode) and starts the
   bundled `tailscaled` as a transient systemd service. The system image is not modified, so this is
   needed after each restart.
+- It refuses to start a second Tailscale next to one it does not know, because that breaks the first.
 - `src/backend.cpp` drives the `tailscale` client as the normal user.
 - Login data of the bundled service is kept in `~/.local/share/tailnet.ubapps/daemon`, readable only by root.
 
@@ -24,7 +25,7 @@ change the version and checksum in `scripts/fetch-tailscale.sh`.
 Configure with `-DBUILD_TESTS=ON` and run `ctest`. `tests/e2e.sh` tests a real tunnel in a container
 against a private Headscale server
 (build its image with `docker build -t tailnet-e2e tests`);
-add `existing` to test with Tailscale already installed.
+add `existing` or `foreign` to test with Tailscale already installed.
 
 For a self-hosted Headscale server, set `TAILNET_LOGIN_SERVER` in the app's environment.
 

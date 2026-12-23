@@ -1,10 +1,13 @@
 #!/bin/bash
-# End-to-end test in one disposable container. Usage: e2e.sh BUILD_DIR TAILSCALE_AMD64_DIR IMAGE [existing]
-# "existing" tests a phone that already runs its own, logged-in tailscaled.service.
+# End-to-end test in one disposable container. Usage: e2e.sh BUILD_DIR TAILSCALE_AMD64_DIR IMAGE [existing|foreign]
+# "existing" tests a phone that already runs its own, logged-in tailscaled.service;
+# "foreign" one where that service has a name the app does not know.
 # IMAGE: the Clickable 24.04 amd64 image plus sudo, systemd-sysv, iptables, ping,
 #        and user "phablet" with passcode 1234.
 set -eu
 build=$(realpath "$1") ts=$(realpath "$2") image=$3 mode=${4:-}
+unit=tailscaled run=tailscale
+[ "$mode" != foreign ] || { unit=othervpn; run=othervpn; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 name=tailnet-e2e-$$
@@ -48,22 +51,23 @@ docker exec -d "$name" sh -c 'TS_LOGS_DIR=/tmp /app/bin/tailscaled --tun=userspa
 for _ in $(seq 40); do box sh -c '[ -S /tmp/home.sock ]' && break; sleep 0.25; done
 box /app/bin/tailscale --socket=/tmp/home.sock up --login-server=http://127.0.0.1:8080 --auth-key="$key" --hostname=homepc
 
-settings() { box /app/bin/tailscale --socket=/run/tailscale/tailscaled.sock debug prefs | grep -E '"(Hostname|RunSSH|CorpDNS)"'; }
-if [ "$mode" = existing ]; then
-    box systemd-run --quiet --unit=tailscaled --property=RuntimeDirectory=tailscale --setenv=TS_LOGS_DIR=/tmp \
-        /app/bin/tailscaled --statedir=/var/lib/ts --socket=/run/tailscale/tailscaled.sock --port=41641
-    for _ in $(seq 40); do box sh -c '[ -S /run/tailscale/tailscaled.sock ]' && break; sleep 0.25; done
-    box /app/bin/tailscale --socket=/run/tailscale/tailscaled.sock up --login-server=http://127.0.0.1:8080 \
+settings() { box /app/bin/tailscale --socket=/run/$run/tailscaled.sock debug prefs | grep -E '"(Hostname|RunSSH|CorpDNS)"'; }
+address() { box ip -br addr show tailscale0 | grep -o "100\.[0-9.]*"; }
+if [ -n "$mode" ]; then
+    box systemd-run --quiet --unit=$unit --property=RuntimeDirectory=$run --setenv=TS_LOGS_DIR=/tmp \
+        /app/bin/tailscaled --statedir=/var/lib/ts --socket=/run/$run/tailscaled.sock --port=41641
+    for _ in $(seq 40); do box test -S /run/$run/tailscaled.sock && break; sleep 0.25; done
+    box /app/bin/tailscale --socket=/run/$run/tailscaled.sock up --login-server=http://127.0.0.1:8080 \
         --auth-key="$key2" --hostname=myphone --accept-dns=false
-    before=$(settings)
+    before="$(settings) $(address)"
 fi
 
 rc=0
 timeout 100 docker exec -u phablet -e HOME=/home/phablet -e TAILNET_LOGIN_SERVER=http://127.0.0.1:8080 "$name" /build/e2e /app $mode || rc=$?
 [ $rc = 0 ] || { box tail -5 /tmp/hs.log; box journalctl -u tailnet -n 15 --no-pager -o cat; }
-if [ "$mode" = existing ] && [ $rc = 0 ]; then
-    [ "$before" = "$(settings)" ] || { echo "FAIL settings changed"; rc=1; }
+if [ -n "$mode" ] && [ $rc = 0 ]; then
+    [ "$before" = "$(settings) $(address)" ] || { echo "FAIL settings or address changed"; rc=1; }
     box systemctl is-active -q tailnet && { echo "FAIL second tailscaled started"; rc=1; }
-    [ $rc = 0 ] && echo "ok   settings kept, no second tailscaled"
+    [ $rc = 0 ] && echo "ok   settings and address kept, no second tailscaled"
 fi
 exit $rc

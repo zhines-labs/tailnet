@@ -57,7 +57,15 @@ int main(int argc, char **argv)
         ping();
     };
 
-    if (argc > 2) { // a Tailscale that was installed and logged in before the app
+    const QByteArray mode = argc > 2 ? argv[2] : "";
+    if (mode == "foreign") { // another Tailscale that the app cannot control
+        waitFor("locked at first", is(Backend::Locked), b);
+        b.unlock("1234");
+        waitFor("refused to start a second one", [&] { return b.error().contains("Another Tailscale"); }, b);
+        puts("PASS");
+        return 0;
+    }
+    if (mode == "existing") { // a Tailscale that was installed and logged in before the app
         waitFor("existing connection shown", is(Backend::Connected), b);
         waitFor("no control without passcode", [&] { return !b.allowed() && !b.acceptRoutes(); }, b);
         b.disconnectVpn();

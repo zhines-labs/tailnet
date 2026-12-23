@@ -31,6 +31,9 @@ QString unlockError(int exitCode, const QString &details)
         return Backend::tr("Tailscale could not start. %1").arg(details);
     case 12:
         return Backend::tr("Could not take control of Tailscale. %1").arg(details);
+    case 13:
+        return Backend::tr("Another Tailscale is already running on this phone, for example from a snap. "
+                           "Stop or remove it first. Tailnet did not change it.");
     }
     if (details.contains("incorrect password") || details.contains("try again")
         || details.contains("no password was provided"))
